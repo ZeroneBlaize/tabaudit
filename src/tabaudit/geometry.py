@@ -14,6 +14,7 @@ def analyze_tab_stops(
     viewport: str,
     trap_selector: str | None = None,
     trap_step: int | None = None,
+    has_nav_landmark: bool = False,
 ) -> AuditReport:
     """Deterministically evaluate WCAG 2.2 keyboard geometry & focus rules on recorded tab stops."""
     findings: list[Finding] = []
@@ -183,6 +184,32 @@ def analyze_tab_stops(
                         remediation="Reorder DOM markup so top-to-bottom reading flow matches Tab progression.",
                     )
                 )
+
+    # 1b. WCAG 2.4.1 Bypass Blocks (Skip-to-Main Link check on pages with navigation landmarks)
+    if has_nav_landmark and len(stops) >= 6:
+        early = stops[:2]
+        has_skip = any(
+            (s.tag == "a" and s.href.startswith("#") and len(s.href) > 1)
+            or "skip" in s.label.lower()
+            for s in early
+        )
+        if not has_skip:
+            findings.append(
+                Finding(
+                    rule_id="WCAG_241_MISSING_SKIP_LINK",
+                    wcag="2.4.1 (Level A)",
+                    severity=Severity.MEDIUM,
+                    step=1,
+                    selector=stops[0].selector,
+                    message="No Skip-to-Main-Content link found in the first two Tab stops.",
+                    evidence=f"First stops are `{stops[0].label or stops[0].selector}` and "
+                    f"`{stops[1].label or stops[1].selector}` on a page with navigation landmarks.",
+                    remediation=(
+                        "Add a visually hidden `<a class=\"skip-link\" href=\"#main\">Skip to main content</a>` "
+                        "as the very first focusable element."
+                    ),
+                )
+            )
 
     findings.sort(key=lambda f: (-f.severity.rank, f.step, f.rule_id))
     return AuditReport(

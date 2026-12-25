@@ -1,11 +1,14 @@
 import type { RefObject } from 'react';
 import type { AuditSummary } from '../lib/focusEngine';
 
-export type ScenarioId = 'broken-checkout' | 'broken-order-trap' | 'wcag-compliant';
+export type ScenarioId = 'broken-checkout' | 'broken-order-trap' | 'wcag-compliant' | 'custom-html';
 
 interface SandboxCanvasProps {
   scenario: ScenarioId;
   stageRef: RefObject<HTMLDivElement | null>;
+  iframeRef: RefObject<HTMLIFrameElement | null>;
+  customHtml: string;
+  onIframeLoad: () => void;
   summary: AuditSummary | null;
   showOverlay: boolean;
   selectedStep: number | null;
@@ -14,6 +17,9 @@ interface SandboxCanvasProps {
 export function SandboxCanvas({
   scenario,
   stageRef,
+  iframeRef,
+  customHtml,
+  onIframeLoad,
   summary,
   showOverlay,
   selectedStep,
@@ -197,6 +203,17 @@ export function SandboxCanvas({
             </div>
           </div>
         </>
+      )}
+
+      {scenario === 'custom-html' && (
+        <iframe
+          ref={iframeRef}
+          title="Custom HTML WCAG 2.2 Sandbox"
+          sandbox="allow-same-origin"
+          srcDoc={customHtml}
+          onLoad={onIframeLoad}
+          className="custom-sandbox-frame"
+        />
       )}
 
       {showOverlay && summary && summary.stops.length > 0 && (

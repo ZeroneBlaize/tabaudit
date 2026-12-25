@@ -125,3 +125,47 @@ def test_playwright_detects_keyboard_trap(tmp_path: Path) -> None:
     report = audit_url(str(trap_file), width=1280, height=800, max_tabs=12, check_pixel_focus=False)
     assert report.trap_detected is True
     assert any(f.rule_id == "WCAG_212_KEYBOARD_TRAP" for f in report.findings)
+
+
+def test_p0_multi_viewport_skip_link_and_pre_click(tmp_path: Path) -> None:
+    html = """<!doctype html><html lang="en"><body>
+      <div id="cookie-banner" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:99;">
+        <button id="dismiss-cookie" onclick="this.parentElement.remove()">Accept</button>
+      </div>
+      <header><nav>
+        <a href="/a">A</a><a href="/b">B</a><a href="/c">C</a>
+      </nav></header>
+      <main>
+        <button id="m1">One</button><button id="m2">Two</button><button id="m3">Three</button>
+      </main>
+    </body></html>"""
+    page_file = tmp_path / "multi.html"
+    page_file.write_text(html, encoding="utf-8")
+    out_json = tmp_path / "multi.json"
+    out_png = tmp_path / "path.png"
+
+    rc = main(
+        [
+            "check",
+            str(page_file),
+            "--viewports",
+            "1280x800,390x844",
+            "--click",
+            "#dismiss-cookie",
+            "--format",
+            "json",
+            "--out",
+            str(out_json),
+            "--overlay-out",
+            str(out_png),
+            "--no-pixel-focus",
+            "--fail-on",
+            "none",
+        ]
+    )
+    assert rc == 0
+    data = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(data) == 2
+    assert any(f["rule_id"] == "WCAG_241_MISSING_SKIP_LINK" for f in data[0]["findings"])
+    assert (tmp_path / "path-1280x800.png").is_file()
+    assert (tmp_path / "path-390x844.png").is_file()

@@ -69,6 +69,7 @@ class TabStop:
     occluded_by: str = ""
     focus_pixel_delta: float | None = None
     has_css_focus_change: bool = True
+    href: str = ""
 
     def to_dict(self) -> dict[str, object]:
         return {

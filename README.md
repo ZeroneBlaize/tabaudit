@@ -16,6 +16,7 @@ Static accessibility scanners (`axe-core`, Lighthouse, WAVE, Pa11y) inspect DOM 
 - **WCAG 2.4.11 / 2.4.12 (Focus Not Obscured)** — sticky headers, cookie banners, or chat launchers cover the focused button (`elementsFromPoint()` 3×3 interior occlusion sampling).
 - **WCAG 2.4.7 (Focus Visible)** — `outline: none` strips keyboard visibility (measured via computed style delta + before/after focused pixel crop comparison).
 - **WCAG 2.1.2 (No Keyboard Trap)** — custom modal or widget `keydown` handlers lock `Tab` inside a closed loop.
+- **WCAG 2.4.1 (Bypass Blocks / Skip Link)** — checks whether pages with navigation landmarks expose a working Skip-to-Main link in the first two `Tab` stops.
 - **WCAG 2.5.8 (Target Size Minimum)** — non-inline interactive controls render smaller than `24×24` CSS px.
 
 ---
@@ -57,6 +58,10 @@ tabaudit check https://staging.example.com \
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--viewport` | `1440x900` | Headless Chromium viewport dimensions (`WIDTHxHEIGHT`). |
+| `--viewports` | none | Comma-separated responsive viewports (e.g. `1440x900,390x844`). |
+| `--click` | none | Optional CSS selector clicked before walking `Tab` (e.g. dismiss cookie banner). |
+| `--wait-for` | none | Optional CSS selector waited on before starting the audit. |
+| `--header` | none | Optional extra HTTP header (`Name: Value`, repeatable) for authenticated staging URLs. |
 | `--max-tabs` | `80` | Maximum sequential `Tab` presses before terminating. |
 | `--format` | `text` | Report output format: `text`, `json`, `markdown`, or `sarif` (2.1.0). |
 | `--out` | stdout | Optional file path to write the formatted report. |

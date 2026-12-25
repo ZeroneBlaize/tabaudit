@@ -21,7 +21,32 @@ const SCENARIOS: Array<{ id: ScenarioId; label: string }> = [
   { id: 'broken-checkout', label: 'Broken Flex + Sticky Header' },
   { id: 'broken-order-trap', label: 'CSS Order + Focus Trap' },
   { id: 'wcag-compliant', label: 'WCAG 2.2 AA Compliant' },
+  { id: 'custom-html', label: 'Custom HTML Paste' },
 ];
+
+const DEFAULT_CUSTOM_HTML = `<!doctype html>
+<html>
+<head>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; padding: 16px; background: #fafafa; }
+  .bar { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+  button { padding: 8px 14px; min-height: 36px; border: 1px solid #18181b; border-radius: 6px; background: #fff; }
+  .tiny { width: 16px; height: 16px; min-height: 16px; padding: 0; font-size: 10px; }
+</style>
+</head>
+<body>
+  <h3 style="margin:0 0 6px;font-size:15px;">Paste Any Component HTML/CSS</h3>
+  <p style="margin:0 0 10px;font-size:12px;color:#52525b;">Runs inside a script-free sandboxed iframe.</p>
+  <div class="bar">
+    <button id="c-submit">Submit</button>
+    <button id="c-cancel">Cancel</button>
+  </div>
+  <div style="margin-top:14px;display:flex;gap:10px;align-items:center;">
+    <button id="c-icon" class="tiny" aria-label="Close">x</button>
+    <button id="c-next" tabindex="1">Positive Tabindex</button>
+  </div>
+</body>
+</html>`;
 
 function downloadBlob(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -40,13 +65,22 @@ export function App() {
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
   const [summary, setSummary] = useState<AuditSummary | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [customHtml, setCustomHtml] = useState<string>(DEFAULT_CUSTOM_HTML);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   const runAudit = useCallback(() => {
+    if (scenario === 'custom-html') {
+      const doc = iframeRef.current?.contentDocument;
+      if (!doc || !doc.body) return;
+      const result = auditSandboxContainer(doc.body, scenario);
+      setSummary(result);
+      return;
+    }
     if (!stageRef.current) return;
     const result = auditSandboxContainer(stageRef.current, scenario);
     setSummary(result);
@@ -151,9 +185,26 @@ export function App() {
                   ))}
                 </div>
 
+                {scenario === 'custom-html' && (
+                  <div className="custom-editor-wrap">
+                    <label htmlFor="custom-html-input" className="custom-editor-label">
+                      Custom HTML / CSS Snippet (script execution disabled)
+                    </label>
+                    <textarea
+                      id="custom-html-input"
+                      className="custom-editor-box"
+                      value={customHtml}
+                      onChange={(e) => setCustomHtml(e.target.value)}
+                    />
+                  </div>
+                )}
+
                 <SandboxCanvas
                   scenario={scenario}
                   stageRef={stageRef}
+                  iframeRef={iframeRef}
+                  customHtml={customHtml}
+                  onIframeLoad={() => window.requestAnimationFrame(() => runAudit())}
                   summary={summary}
                   showOverlay={showOverlay}
                   selectedStep={selectedStep}

@@ -233,6 +233,8 @@ function makeSelector(el: Element): string {
 }
 
 export function auditSandboxContainer(container: HTMLElement, scenarioId: string): AuditSummary {
+  const doc = container.ownerDocument;
+  const win = doc.defaultView ?? window;
   const containerRect = container.getBoundingClientRect();
   const rawNodes = Array.from(
     container.querySelectorAll<HTMLElement>(
@@ -262,8 +264,8 @@ export function auditSandboxContainer(container: HTMLElement, scenarioId: string
   const stops: TabStopRecord[] = indexed.map((item, idx) => {
     const el = item.el;
     const r = el.getBoundingClientRect();
-    const cs = window.getComputedStyle(el);
-    const parentCs = el.parentElement ? window.getComputedStyle(el.parentElement) : null;
+    const cs = win.getComputedStyle(el);
+    const parentCs = el.parentElement ? win.getComputedStyle(el.parentElement) : null;
 
     // 3x3 interior hit-test sampling via real browser elementsFromPoint()
     const insetX = Math.min(3, r.width * 0.2);
@@ -276,9 +278,9 @@ export function auditSandboxContainer(container: HTMLElement, scenarioId: string
       for (const fy of [0.15, 0.5, 0.85]) {
         const px = r.left + insetX + (r.width - insetX * 2) * fx;
         const py = r.top + insetY + (r.height - insetY * 2) * fy;
-        if (px < 0 || py < 0 || px >= window.innerWidth || py >= window.innerHeight) continue;
+        if (px < 0 || py < 0 || px >= win.innerWidth || py >= win.innerHeight) continue;
         samples += 1;
-        const stack = document.elementsFromPoint(px, py);
+        const stack = doc.elementsFromPoint(px, py);
         if (stack.length > 0) {
           const top = stack[0];
           const isSelf = top === el || el.contains(top) || top.contains(el);
@@ -301,7 +303,11 @@ export function auditSandboxContainer(container: HTMLElement, scenarioId: string
       .trim()
       .slice(0, 48);
 
-    const hasNoFocusFlag = el.hasAttribute('data-no-focus-ring');
+    const inlineStyle = (el.getAttribute('style') || '').toLowerCase().replace(/\s+/g, '');
+    const hasNoFocusFlag =
+      el.hasAttribute('data-no-focus-ring') ||
+      inlineStyle.includes('outline:none') ||
+      inlineStyle.includes('outline:0');
     if (el.hasAttribute('data-keyboard-trap') && !trapInfo) {
       trapInfo = { selector: makeSelector(el), step: idx + 1 };
     }

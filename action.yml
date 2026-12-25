@@ -12,6 +12,18 @@ inputs:
     description: "Viewport size WxH (default 1440x900)"
     required: false
     default: "1440x900"
+  viewports:
+    description: "Optional comma-separated responsive viewports (e.g. '1440x900,390x844')"
+    required: false
+    default: ""
+  click:
+    description: "Optional CSS selector to click before walking Tab (e.g. dismiss cookie banner)"
+    required: false
+    default: ""
+  wait-for:
+    description: "Optional CSS selector to wait for before auditing"
+    required: false
+    default: ""
   fail-on:
     description: "Minimum severity to fail CI (critical, high, medium, low, none)"
     required: false
@@ -38,15 +50,38 @@ runs:
       env:
         TA_TARGET: ${{ inputs.target }}
         TA_VIEWPORT: ${{ inputs.viewport }}
+        TA_VIEWPORTS: ${{ inputs.viewports }}
+        TA_CLICK: ${{ inputs.click }}
+        TA_WAIT_FOR: ${{ inputs.wait-for }}
         TA_FAIL_ON: ${{ inputs.fail-on }}
         TA_SARIF: ${{ inputs.sarif-file }}
         TA_OVERLAY: ${{ inputs.overlay-file }}
       run: |
-        ARGS=(check "$TA_TARGET" --viewport "$TA_VIEWPORT" --fail-on "$TA_FAIL_ON")
+        ARGS=(check "$TA_TARGET" --fail-on "$TA_FAIL_ON")
+        if [ -n "$TA_VIEWPORTS" ]; then
+          ARGS+=(--viewports "$TA_VIEWPORTS")
+        else
+          ARGS+=(--viewport "$TA_VIEWPORT")
+        fi
+        if [ -n "$TA_CLICK" ]; then
+          ARGS+=(--click "$TA_CLICK")
+        fi
+        if [ -n "$TA_WAIT_FOR" ]; then
+          ARGS+=(--wait-for "$TA_WAIT_FOR")
+        fi
         if [ -n "$TA_OVERLAY" ]; then
           ARGS+=(--overlay-out "$TA_OVERLAY")
         fi
         if [ -n "$TA_SARIF" ]; then
-          tabaudit check "$TA_TARGET" --viewport "$TA_VIEWPORT" --fail-on none --format sarif --out "$TA_SARIF"
+          SARIF_ARGS=(check "$TA_TARGET" --fail-on none --format sarif --out "$TA_SARIF")
+          if [ -n "$TA_VIEWPORTS" ]; then
+            SARIF_ARGS+=(--viewports "$TA_VIEWPORTS")
+          else
+            SARIF_ARGS+=(--viewport "$TA_VIEWPORT")
+          fi
+          if [ -n "$TA_CLICK" ]; then
+            SARIF_ARGS+=(--click "$TA_CLICK")
+          fi
+          tabaudit "${SARIF_ARGS[@]}"
         fi
         tabaudit "${ARGS[@]}"

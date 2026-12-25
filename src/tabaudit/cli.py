@@ -23,26 +23,74 @@ def _parse_fail_on(raw: str) -> Severity | None:
     return Severity(v)
 
 
-def _cmd_check(args: argparse.Namespace) -> int:
-    w, h = _parse_viewport(args.viewport)
-    overlay_path = Path(args.overlay_out) if args.overlay_out else None
-    report = audit_url(
-        args.target,
-        width=w,
-        height=h,
-        max_tabs=args.max_tabs,
-        overlay_out=overlay_path,
-        check_pixel_focus=not args.no_pixel_focus,
-    )
+def _parse_headers(raw_list: list[str] | None) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    for item in raw_list or []:
+        if ":" in item:
+            k, v = item.split(":", 1)
+            if k.strip():
+                headers[k.strip()] = v.strip()
+    return headers
 
-    if args.format == "json":
-        rendered = format_json(report)
-    elif args.format == "markdown":
-        rendered = format_markdown(report)
-    elif args.format == "sarif":
-        rendered = format_sarif(report, version=__version__)
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    raw_vps = (
+        [v.strip() for v in args.viewports.split(",") if v.strip()]
+        if args.viewports
+        else [args.viewport]
+    )
+    headers = _parse_headers(args.header)
+    reports = []
+    for raw_vp in raw_vps:
+        w, h = _parse_viewport(raw_vp)
+        overlay_path: Path | None = None
+        if args.overlay_out:
+            base_ov = Path(args.overlay_out)
+            overlay_path = (
+                base_ov
+                if len(raw_vps) == 1
+                else base_ov.with_name(f"{base_ov.stem}-{w}x{h}{base_ov.suffix}")
+            )
+        reports.append(
+            audit_url(
+                args.target,
+                width=w,
+                height=h,
+                max_tabs=args.max_tabs,
+                overlay_out=overlay_path,
+                check_pixel_focus=not args.no_pixel_focus,
+                extra_headers=headers or None,
+                click_selector=args.click,
+                wait_for_selector=args.wait_for,
+            )
+        )
+
+    if len(reports) == 1:
+        report = reports[0]
+        if args.format == "json":
+            rendered = format_json(report)
+        elif args.format == "markdown":
+            rendered = format_markdown(report)
+        elif args.format == "sarif":
+            rendered = format_sarif(report, version=__version__)
+        else:
+            rendered = format_text(report)
     else:
-        rendered = format_text(report)
+        if args.format == "json":
+            import json
+
+            rendered = json.dumps([r.to_dict() for r in reports], indent=2)
+        elif args.format == "markdown":
+            rendered = "\n\n---\n\n".join(format_markdown(r) for r in reports)
+        elif args.format == "sarif":
+            # Emit combined findings on primary report wrapper for SARIF consumers
+            primary = reports[0]
+            for extra in reports[1:]:
+                primary.findings.extend(extra.findings)
+            primary.viewport = ",".join(raw_vps)
+            rendered = format_sarif(primary, version=__version__)
+        else:
+            rendered = "\n\n".join(format_text(r) for r in reports)
 
     if args.out:
         out_p = Path(args.out)
@@ -52,7 +100,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
         print(rendered)
 
     threshold = _parse_fail_on(args.fail_on)
-    return 1 if report.exceeds(threshold) else 0
+    return 1 if any(r.exceeds(threshold) for r in reports) else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,7 +114,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser("check", help="Walk keyboard Tab order on a URL or local HTML file.")
     p_check.add_argument("target", help="http(s):// URL or local .html file path.")
     p_check.add_argument("--viewport", default="1440x900", help="Viewport WxH (default 1440x900).")
+    p_check.add_argument(
+        "--viewports",
+        default=None,
+        help="Comma-separated responsive viewports (e.g. '1440x900,390x844').",
+    )
     p_check.add_argument("--max-tabs", type=int, default=80, help="Maximum Tab presses (default 80).")
+    p_check.add_argument("--click", default=None, help="Optional CSS selector to click before walking Tab.")
+    p_check.add_argument("--wait-for", default=None, help="Optional CSS selector to wait for before auditing.")
+    p_check.add_argument(
+        "--header",
+        action="append",
+        default=None,
+        help="Optional extra HTTP header 'Name: Value' (repeatable, e.g. staging auth).",
+    )
     p_check.add_argument(
         "--format",
         choices=["text", "json", "markdown", "sarif"],

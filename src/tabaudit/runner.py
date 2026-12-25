@@ -87,6 +87,7 @@ _PROBE_ACTIVE_JS = """() => {
     occluded_ratio: samples > 0 ? occluded / samples : 0,
     occluded_by: blockerSel,
     style_sig: styleSig,
+    href: el.getAttribute('href') || '',
   };
 }"""
 
@@ -159,6 +160,9 @@ def audit_url(
     max_tabs: int = 80,
     overlay_out: Path | None = None,
     check_pixel_focus: bool = True,
+    extra_headers: dict[str, str] | None = None,
+    click_selector: str | None = None,
+    wait_for_selector: str | None = None,
 ) -> AuditReport:
     url = _normalize_target_url(target)
     stops: list[TabStop] = []
@@ -166,12 +170,24 @@ def audit_url(
     trap_selector: str | None = None
     trap_step: int | None = None
     base_screenshot: bytes | None = None
+    has_nav_landmark = False
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": width, "height": height})
+        page = browser.new_page(
+            viewport={"width": width, "height": height},
+            extra_http_headers=extra_headers or None,
+        )
         page.goto(url, wait_until="networkidle", timeout=30_000)
+        if wait_for_selector:
+            page.wait_for_selector(wait_for_selector, timeout=10_000)
+        if click_selector:
+            page.locator(click_selector).first.click(timeout=5_000)
+            page.wait_for_timeout(150)
         page.wait_for_timeout(200)
+        has_nav_landmark = bool(
+            page.evaluate("() => Boolean(document.querySelector('nav, header, [role=\"navigation\"]'))")
+        )
 
         if overlay_out is not None:
             base_screenshot = page.screenshot(full_page=True)
@@ -245,6 +261,7 @@ def audit_url(
                     occluded_by=str(raw["occluded_by"]),
                     focus_pixel_delta=pixel_delta,
                     has_css_focus_change=has_css_change,
+                    href=str(raw.get("href", "")),
                 )
             )
 
@@ -256,6 +273,7 @@ def audit_url(
         viewport=f"{width}x{height}",
         trap_selector=trap_selector,
         trap_step=trap_step,
+        has_nav_landmark=has_nav_landmark,
     )
 
     if overlay_out is not None and base_screenshot is not None:
