@@ -1,0 +1,52 @@
+name: "TabAudit"
+description: "WCAG 2.2 keyboard focus geometry & visual-order mismatch auditor (Focus Order 2.4.3, Focus Not Obscured 2.4.11, Focus Visible 2.4.7, Keyboard Trap 2.1.2, Target Size 2.5.8)."
+branding:
+  icon: "Navigation"
+  color: "gray-dark"
+
+inputs:
+  target:
+    description: "URL or local HTML file path to audit"
+    required: true
+  viewport:
+    description: "Viewport size WxH (default 1440x900)"
+    required: false
+    default: "1440x900"
+  fail-on:
+    description: "Minimum severity to fail CI (critical, high, medium, low, none)"
+    required: false
+    default: "high"
+  sarif-file:
+    description: "Optional path to write SARIF 2.1.0 output"
+    required: false
+    default: ""
+  overlay-file:
+    description: "Optional path to write annotated tab-path PNG screenshot"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install TabAudit & Chromium
+      shell: bash
+      run: |
+        python3 -m pip install --quiet "${GITHUB_ACTION_PATH}"
+        python3 -m playwright install chromium
+    - name: Run TabAudit
+      shell: bash
+      env:
+        TA_TARGET: ${{ inputs.target }}
+        TA_VIEWPORT: ${{ inputs.viewport }}
+        TA_FAIL_ON: ${{ inputs.fail-on }}
+        TA_SARIF: ${{ inputs.sarif-file }}
+        TA_OVERLAY: ${{ inputs.overlay-file }}
+      run: |
+        ARGS=(check "$TA_TARGET" --viewport "$TA_VIEWPORT" --fail-on "$TA_FAIL_ON")
+        if [ -n "$TA_OVERLAY" ]; then
+          ARGS+=(--overlay-out "$TA_OVERLAY")
+        fi
+        if [ -n "$TA_SARIF" ]; then
+          tabaudit check "$TA_TARGET" --viewport "$TA_VIEWPORT" --fail-on none --format sarif --out "$TA_SARIF"
+        fi
+        tabaudit "${ARGS[@]}"

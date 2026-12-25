@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cli-verify:
+    name: Python CLI & Playwright Audit Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install package and dev dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Install Playwright Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Lint with ruff
+        run: ruff check src tests
+      - name: Typecheck with mypy
+        run: mypy src
+      - name: Run pytest (unit + live Chromium WCAG 2.2 checks)
+        run: pytest -v
+
+  playground-verify:
+    name: Interactive Playground Verification
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: playground
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: playground/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck, lint, test, and build
+        run: npm run verify

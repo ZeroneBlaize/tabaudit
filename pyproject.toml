@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tabaudit"
+version = "0.1.0"
+description = "WCAG 2.2 keyboard focus geometry & visual-order mismatch auditor (Playwright CLI, GitHub Action, SARIF 2.1.0, and annotated tab-path visual overlay)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "ZeroneBlaize", email = "zeroneblaize+github@gmail.com" }]
+keywords = ["accessibility", "wcag", "a11y", "playwright", "focus-order", "sarif", "cli", "ci"]
+dependencies = ["playwright>=1.45", "pillow>=10.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.10"]
+
+[project.scripts]
+tabaudit = "tabaudit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
