@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from tabaudit import __version__
+from tabaudit.diff_engine import diff_report_files, format_diff_markdown, format_diff_text
 from tabaudit.formatters import format_json, format_markdown, format_sarif, format_text
 from tabaudit.models import Severity
 from tabaudit.runner import audit_url
@@ -103,6 +104,28 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 1 if any(r.exceeds(threshold) for r in reports) else 0
 
 
+def _cmd_diff(args: argparse.Namespace) -> int:
+    import json
+
+    rep = diff_report_files(Path(args.baseline), Path(args.current))
+    if args.format == "json":
+        rendered = json.dumps(rep.to_dict(), indent=2)
+    elif args.format == "markdown":
+        rendered = format_diff_markdown(rep)
+    else:
+        rendered = format_diff_text(rep)
+
+    if args.out:
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
+
+    threshold = _parse_fail_on(args.fail_on)
+    return 1 if rep.exceeds(threshold) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tabaudit",
@@ -144,6 +167,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum severity triggering exit code 1 (default high).",
     )
     p_check.set_defaults(func=_cmd_check)
+
+    p_diff = sub.add_parser(
+        "diff",
+        help="Compare baseline vs current JSON audit reports and fail only on NEW regressions.",
+    )
+    p_diff.add_argument("baseline", help="Path to baseline JSON report.")
+    p_diff.add_argument("current", help="Path to current PR JSON report.")
+    p_diff.add_argument("--format", choices=["text", "json", "markdown"], default="text")
+    p_diff.add_argument("--out", default=None, help="Optional file path for diff report output.")
+    p_diff.add_argument(
+        "--fail-on",
+        choices=["critical", "high", "medium", "low", "none"],
+        default="high",
+        help="Minimum severity of NEW regressions triggering exit code 1 (default high).",
+    )
+    p_diff.set_defaults(func=_cmd_diff)
     return parser
 
 

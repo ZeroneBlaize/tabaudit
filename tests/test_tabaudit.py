@@ -169,3 +169,51 @@ def test_p0_multi_viewport_skip_link_and_pre_click(tmp_path: Path) -> None:
     assert any(f["rule_id"] == "WCAG_241_MISSING_SKIP_LINK" for f in data[0]["findings"])
     assert (tmp_path / "path-1280x800.png").is_file()
     assert (tmp_path / "path-390x844.png").is_file()
+
+
+def test_p1_baseline_diff_fails_only_on_new_regressions(tmp_path: Path) -> None:
+    base_json = tmp_path / "baseline.json"
+    curr_same = tmp_path / "curr_same.json"
+    curr_reg = tmp_path / "curr_reg.json"
+    diff_out = tmp_path / "diff.json"
+
+    base_payload = {
+        "viewport": "1440x900",
+        "findings": [
+            {
+                "rule_id": "WCAG_243_FOCUS_ORDER",
+                "wcag": "2.4.3 (Level A)",
+                "severity": "high",
+                "selector": "#legacy-btn",
+                "message": "Pre-existing jump",
+            }
+        ],
+    }
+    reg_payload = {
+        "viewport": "1440x900",
+        "findings": [
+            *base_payload["findings"],
+            {
+                "rule_id": "WCAG_2411_FOCUS_OBSCURED",
+                "wcag": "2.4.11 (Level AA)",
+                "severity": "critical",
+                "selector": "#new-cta",
+                "message": "Newly obscured by sticky header",
+            },
+        ],
+    }
+    base_json.write_text(json.dumps(base_payload), encoding="utf-8")
+    curr_same.write_text(json.dumps(base_payload), encoding="utf-8")
+    curr_reg.write_text(json.dumps(reg_payload), encoding="utf-8")
+
+    # Identical pre-existing debt -> PASS (exit 0)
+    assert main(["diff", str(base_json), str(curr_same), "--fail-on", "high"]) == 0
+
+    # New regression introduced -> FAIL (exit 1)
+    rc = main(["diff", str(base_json), str(curr_reg), "--format", "json", "--out", str(diff_out), "--fail-on", "high"])
+    assert rc == 1
+    parsed = json.loads(diff_out.read_text(encoding="utf-8"))
+    assert parsed["verdict"] == "FAIL"
+    assert parsed["counts"]["new_regressions"] == 1
+    assert parsed["counts"]["pre_existing"] == 1
+    assert parsed["new_regressions"][0]["selector"] == "#new-cta"

@@ -51,6 +51,9 @@ tabaudit check https://staging.example.com \
   --format sarif \
   --out tabaudit.sarif \
   --fail-on high
+
+# Baseline regression gate (fail CI only on NEW focus regressions)
+tabaudit diff baseline.json current.json --format markdown --fail-on high
 ```
 
 ### CLI Options
